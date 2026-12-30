@@ -15,8 +15,8 @@ const modules = [
   },
   {
     metric: "API + UI",
-    title: "Docs & Campaigns",
-    desc: "Swagger endpoints paired with marketing & catalog views.",
+    title: "Member verification",
+    desc: "Private document submission, signed staff review links, and member approval status.",
   },
 ];
 
@@ -28,7 +28,7 @@ export default function ModuleShowcase() {
           Included in ChemFlow
         </h2>
         <p className="mt-2 text-sm text-app-text-muted">
-          Core architecture blocks ready for lab bookings and inventory campaigns.
+          Catalog, safety, inventory, verification, and booking workflows in one lab workspace.
         </p>
       </Reveal>
 

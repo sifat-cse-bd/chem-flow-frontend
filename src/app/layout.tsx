@@ -16,11 +16,11 @@ const inter = Inter({
 
 export const metadata: Metadata = {
   title: {
-    default: "ChemFlow | Smart Inventory & Campaign Operations",
+    default: "ChemFlow | Research Lab Workspace",
     template: "%s | ChemFlow",
   },
   description:
-    "Track stock in real-time, manage bookings, and coordinate operations in one unified workspace.",
+    "Browse laboratory chemicals, verify member access, and coordinate safe lab bookings in one workspace.",
 };
 
 export default function RootLayout({

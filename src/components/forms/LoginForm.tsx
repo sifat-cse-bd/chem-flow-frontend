@@ -1,20 +1,55 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { api, errorMessages } from "@/lib/api";
+import { getHomeRouteByRole, type AuthUser } from "@/lib/auth";
 
 export default function LoginForm() {
   const [showPassword, setShowPassword] = useState(false);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const router = useRouter(); 
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    const data = new FormData(event.currentTarget);
+    const form = event.currentTarget;
+    const data = new FormData(form);
     const userId = String(data.get("userId") || "").trim();
     const password = String(data.get("password") || "");
 
-    if (!userId || !password) return;
+    if (!userId || !password) {
+      setError("User ID and password are required.");
+      return;
+    }
 
-    // Login API
+    setBusy(true);
+    setError("");
+
+    try {
+      // Send only fields defined on LoginDto to satisfy forbidNonWhitelisted: true
+      await api.post("/auth/login", { userId, password });
+
+      form.reset();
+
+      let targetRoute = "/chemicals";
+      try {
+        const meResponse = await api.get<AuthUser>("/auth/me");
+        targetRoute = getHomeRouteByRole(meResponse.data?.role);
+      } catch {
+        // Fallback to /chemicals if /auth/me fails transiently
+      }
+
+      router.replace(targetRoute);
+      router.refresh();
+    } catch (e) {
+      const messages = errorMessages(e);
+      setError(messages[0] || "Could not sign in");
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
@@ -34,7 +69,8 @@ export default function LoginForm() {
           type="text"
           autoComplete="username"
           required
-          className="h-8 w-full rounded-md border border-app-border bg-app-surface px-3 text-xs text-app-text outline-none transition focus:border-app-accent focus:ring-2 focus:ring-app-accent/10"
+          disabled={busy}
+          className="h-10 w-full rounded-md border border-app-border bg-app-surface px-3 text-sm text-app-text outline-none transition focus:border-app-accent focus:ring-2 focus:ring-app-accent/10 disabled:opacity-60"
         />
       </div>
 
@@ -54,15 +90,17 @@ export default function LoginForm() {
             type={showPassword ? "text" : "password"}
             autoComplete="current-password"
             required
-            className="h-8 w-full rounded-md border border-app-border bg-app-surface px-3 pr-9 text-xs text-app-text outline-none transition focus:border-app-accent focus:ring-2 focus:ring-app-accent/10"
+            disabled={busy}
+            className="h-10 w-full rounded-md border border-app-border bg-app-surface px-3 pr-9 text-sm text-app-text outline-none transition focus:border-app-accent focus:ring-2 focus:ring-app-accent/10 disabled:opacity-60"
           />
 
           <button
             type="button"
             onClick={() => setShowPassword((prev) => !prev)}
+            disabled={busy}
             aria-label={showPassword ? "Hide password" : "Show password"}
             aria-pressed={showPassword}
-            className="absolute inset-y-0 right-2.5 flex items-center text-app-text-muted transition hover:text-app-text"
+            className="absolute inset-y-0 right-2.5 flex items-center text-app-text-muted transition hover:text-app-text disabled:opacity-50"
           >
             {showPassword ? (
               <svg
@@ -98,6 +136,7 @@ export default function LoginForm() {
         <input
           type="checkbox"
           name="remember"
+          disabled={busy}
           className="h-3.5 w-3.5 accent-app-accent"
         />
         Remember me
@@ -106,10 +145,17 @@ export default function LoginForm() {
       {/* Submit */}
       <button
         type="submit"
-        className="h-8 w-full rounded-md bg-app-accent px-4 text-xs font-medium text-app-accent-foreground transition hover:bg-app-accent-hover focus:outline-none focus:ring-2 focus:ring-app-accent/30"
+        disabled={busy}
+        className="h-10 w-full rounded-md bg-app-accent px-4 text-sm font-medium text-app-accent-foreground transition hover:bg-app-accent-hover disabled:opacity-60 focus:outline-none focus:ring-2 focus:ring-app-accent/30"
       >
-        Sign in
+        {busy ? "Signing in…" : "Sign in"}
       </button>
+
+      {error && (
+        <p role="alert" className="rounded-lg bg-red-500/10 p-2 text-xs text-red-400">
+          {error}
+        </p>
+      )}
 
       {/* Forgot password */}
       <div className="pt-1 text-center">
@@ -120,6 +166,13 @@ export default function LoginForm() {
           Forgot password?
         </a>
       </div>
+
+      <p className="pt-2 text-center text-xs text-app-text-muted">
+        New to ChemFlow?{" "}
+        <Link className="font-semibold text-app-accent" href="/register">
+          Create an account
+        </Link>
+      </p>
     </form>
   );
 }

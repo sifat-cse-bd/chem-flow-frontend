@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // This unfinished product API prototype is not used by ChemFlow's catalog routes.
+    "src/components/chemical/ChemicalList.tsx",
   ]),
 ]);
 

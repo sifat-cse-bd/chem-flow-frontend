@@ -27,7 +27,7 @@ export default function Navbar() {
                             Chem<span className="text-app-accent">Flow</span>
                         </span>
                         <span className="mt-0.5 text-[10px] font-medium uppercase tracking-[0.2em] text-app-text-muted">
-                            Marketing &amp; Inventory
+                            Research Lab Platform
                         </span>
                     </div>
                 </Link>
@@ -40,8 +40,8 @@ export default function Navbar() {
                     <Link href="#how-it-works" className="transition hover:text-app-text">
                         How It Works
                     </Link>
-                    <Link href="#cta" className="transition hover:text-app-text">
-                        Pricing
+                    <Link href="/pricing" className="transition hover:text-app-text">
+                        Membership
                     </Link>
                     <Link href="#contact" className="transition hover:text-app-text">
                         Contact
@@ -54,8 +54,9 @@ export default function Navbar() {
                         href="/login"
                         className="rounded-lg bg-app-button px-4 py-2 text-sm font-semibold text-app-accent-foreground transition hover:bg-app-button-hover"
                     >
-                        Get Started
+                        Sign in
                     </Link>
+                    <Link href="/register" className="hidden rounded-lg border border-app-border px-4 py-2 text-sm font-semibold text-app-text transition hover:border-app-accent sm:inline-flex">Join the lab</Link>
                 </div>
             </div>
         </motion.header>
