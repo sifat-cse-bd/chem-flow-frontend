@@ -1,26 +1,167 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-app-background: var(--background);
+  --color-app-surface: var(--surface);
+  --color-app-surface-strong: var(--surface-strong);
+  --color-app-surface-overlay: var(--surface-overlay);
+  --color-app-border: var(--border);
+  --color-app-border-strong: var(--border-strong);
+  --color-app-text: var(--text);
+  --color-app-text-secondary: var(--text-secondary);
+  --color-app-text-muted: var(--muted);
+  --color-app-text-subtle: var(--muted);
+  --color-app-accent: var(--accent);
+  --color-app-accent-hover: var(--accent-hover);
+  --color-app-accent-soft: var(--accent-soft);
+  --color-app-accent-foreground: var(--accent-foreground);
+  --color-app-button: var(--button);
+  --color-app-button-hover: var(--button-hover);
+  --font-sans: var(--font-body), ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-heading), ui-sans-serif, system-ui, sans-serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+:root {
+  color-scheme: dark;
+  --background: #09090b;
+  --surface: #111318;
+  --surface-strong: #0c0d10;
+  --surface-overlay: rgb(9 9 11 / 82%);
+  --border: #272b31;
+  --border-strong: #3b4149;
+  --text: #f7f8f8;
+  --text-secondary: #dde2e1;
+  --muted: #98a2a7;
+  --accent: #3b82f6;
+  --accent-hover: #60a5fa;
+  --accent-soft: rgb(59 130 246 / 22%);
+  --accent-foreground: #eff6ff;
+  --button: #3b82f6;
+  --button-hover: #60a5fa;
+  --foreground: var(--text);
 }
 
+:root[data-theme="dark"],
+:root[data-theme="night"] {
+  color-scheme: dark;
+  --background: #09090b;
+  --surface: #111318;
+  --surface-strong: #0c0d10;
+  --surface-overlay: rgb(9 9 11 / 82%);
+  --border: #272b31;
+  --border-strong: #3b4149;
+  --text: #f7f8f8;
+  --text-secondary: #dde2e1;
+  --muted: #98a2a7;
+  --accent: #3b82f6;
+  --accent-hover: #60a5fa;
+  --accent-soft: rgb(59 130 246 / 22%);
+  --accent-foreground: #eff6ff;
+  --button: #3b82f6;
+  --button-hover: #60a5fa;
+  --foreground: var(--text);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --background: #f6f7f8;
+  --surface: #ffffff;
+  --surface-strong: #f0f2f4;
+  --surface-overlay: rgb(246 247 248 / 88%);
+  --border: #e2e5e9;
+  --border-strong: #c7ccd2;
+  --text: #111827;
+  --text-secondary: #374151;
+  --muted: #4b5563;
+  --accent: #2563eb;
+  --accent-hover: #1d4ed8;
+  --accent-soft: rgb(37 99 235 / 16%);
+  --accent-foreground: #ffffff;
+  --button: #2563eb;
+  --button-hover: #1d4ed8;
+  --foreground: var(--text);
+}
+
+.theme-navbar {
+  background: var(--surface-overlay);
+}
+
+.hero-image-overlay {
+  background: linear-gradient(
+    90deg,
+    rgb(9 9 11 / 82%) 0%,
+    rgb(9 9 11 / 58%) 42%,
+    rgb(9 9 11 / 10%) 100%
+  );
+}
+
+.hero-top-overlay {
+  background: linear-gradient(180deg, rgb(9 9 11 / 45%), transparent);
+}
+
+.hero-bottom-overlay {
+  background: linear-gradient(0deg, rgb(9 9 11 / 58%), transparent);
+}
+
+.hero-vignette {
+  box-shadow: inset 0 0 100px rgb(0 0 0 / 72%);
+}
+
+.hero-title,
+.hero-secondary-title,
+.hero-description {
+  color: var(--text);
+}
+
+.hero-secondary-title {
+  opacity: 0.78;
+}
+
+.hero-description {
+  color: var(--text-secondary);
+}
+
+:root[data-theme="light"] .theme-navbar {
+  background: #ffffff;
+  border-bottom-color: #c7ccd2;
+  box-shadow: 0 2px 14px rgb(15 23 42 / 14%);
+}
+
+:root[data-theme="light"] .hero-vignette {
+  box-shadow: inset 0 0 100px rgb(0 0 0 / 24%);
+}
+
+:root[data-theme="light"] .hero-image-overlay {
+  background: linear-gradient(
+    90deg,
+    rgb(9 15 24 / 84%) 0%,
+    rgb(9 15 24 / 66%) 43%,
+    rgb(9 15 24 / 24%) 100%
+  );
+}
+
+:root[data-theme="light"] .hero-top-overlay {
+  background: linear-gradient(180deg, rgb(9 15 24 / 36%), transparent);
+}
+
+:root[data-theme="light"] .hero-bottom-overlay {
+  background: linear-gradient(0deg, rgb(9 15 24 / 56%), transparent);
+}
+
+:root[data-theme="light"] .hero-title,
+:root[data-theme="light"] .hero-secondary-title,
+:root[data-theme="light"] .hero-description {
+  color: #ffffff;
+}
+
+html,
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-sans);
+}
+
+h1, h2, h3, h4, h5, h6 {
+  font-family: var(--font-heading);
+  letter-spacing: -0.025em;
 }
