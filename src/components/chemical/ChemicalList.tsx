@@ -164,7 +164,7 @@ export default function ChemicalList({ canManage }: ChemicalListProps) {
           </button>
           {mayManage && (
             <Link
-              href="/chemicals/new"
+              href={canManage ? "/admin/chemicals/new" : "/chemicals/new"}
               className="inline-flex h-8 items-center gap-1.5 rounded-md bg-blue-600 px-3 text-[11px] font-semibold text-white hover:bg-blue-700"
             >
               <Plus size={14} />
@@ -279,7 +279,9 @@ export default function ChemicalList({ canManage }: ChemicalListProps) {
               </tr>
             ) : (
               filteredChemicals.map((chemical) => {
-                const detailHref = `/chemicals/${encodeURIComponent(chemical.id)}`;
+                const detailHref = canManage
+                  ? `/admin/chemicals/${encodeURIComponent(chemical.id)}`
+                  : `/chemicals/${encodeURIComponent(chemical.id)}`;
                 return (
                   <tr
                     key={chemical.id}
@@ -352,7 +354,11 @@ export default function ChemicalList({ canManage }: ChemicalListProps) {
                         {mayManage && (
                           <>
                             <Link
-                              href={`/chemicals/${encodeURIComponent(chemical.id)}/edit`}
+                              href={
+                                canManage
+                                  ? `/admin/chemicals/${encodeURIComponent(chemical.id)}/edit`
+                                  : `/chemicals/${encodeURIComponent(chemical.id)}/edit`
+                              }
                               className="text-[10px] font-semibold text-slate-600 hover:underline dark:text-slate-300"
                             >
                               Edit

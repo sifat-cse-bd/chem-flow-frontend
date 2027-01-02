@@ -9,8 +9,10 @@ import type { Chemical } from "@/types/chemical";
 
 export default function EditChemicalForm({
   chemicalId,
+  adminMode = false,
 }: {
   chemicalId: string;
+  adminMode?: boolean;
 }) {
   const router = useRouter();
   const [chemical, setChemical] = useState<Chemical | null>(null);
@@ -71,7 +73,11 @@ export default function EditChemicalForm({
     <ChemicalForm
       chemical={chemical}
       onSuccess={(updated) =>
-        router.push(`/chemicals/${encodeURIComponent(updated.id)}`)
+        router.push(
+          adminMode
+            ? `/admin/chemicals/${encodeURIComponent(updated.id)}`
+            : `/chemicals/${encodeURIComponent(updated.id)}`,
+        )
       }
     />
   );

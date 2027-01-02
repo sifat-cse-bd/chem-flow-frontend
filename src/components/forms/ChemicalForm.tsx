@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import { Plus, X } from "lucide-react";
 import axios from "axios";
 import api, { errorMessages } from "@/lib/api";
 import type { Chemical, ChemicalCreationResult, HazardTag } from "@/types/chemical";
@@ -38,6 +39,9 @@ export default function ChemicalForm({ chemical, onSuccess }: ChemicalFormProps)
   const [hazardTagsError, setHazardTagsError] = useState("");
   const [selectedTags, setSelectedTags] = useState<string[]>(
     chemical?.hazardTags.map(({ hazardTag }) => hazardTag.code) ?? [],
+  );
+  const [synonyms, setSynonyms] = useState<string[]>(
+    chemical?.synonyms.length ? chemical.synonyms : [""],
   );
   const [images, setImages] = useState<File[]>([]);
   const [submitting, setSubmitting] = useState(false);
@@ -83,9 +87,17 @@ export default function ChemicalForm({ chemical, onSuccess }: ChemicalFormProps)
     const maxTempReq = String(form.get("maxTempReq") ?? "").trim();
     const minThreshold = String(form.get("minThreshold") ?? "").trim();
     const bookingQuantityLimit = String(form.get("bookingQuantityLimit") ?? "").trim();
+    const synonymValues = form
+      .getAll("synonyms")
+      .map((value) => String(value).trim())
+      .filter(Boolean);
 
     if (!name) {
       setError("Chemical name is required.");
+      return;
+    }
+    if (synonymValues.some((synonym) => synonym.includes(","))) {
+      setError("Enter one synonym per field. Commas are added automatically.");
       return;
     }
     if (!casPattern.test(casNumber)) {
@@ -119,12 +131,12 @@ export default function ChemicalForm({ chemical, onSuccess }: ChemicalFormProps)
       chemicalFormula: String(form.get("chemicalFormula") ?? "").trim(),
       concentration: String(form.get("concentration") ?? "").trim(),
       synonyms: Array.from(
-        new Set(
-          String(form.get("synonyms") ?? "")
-            .split(",")
-            .map((item) => item.trim())
-            .filter(Boolean),
-        ),
+        new Map(
+          synonymValues.map((synonym) => [
+            synonym.toLocaleLowerCase(),
+            synonym,
+          ]),
+        ).values(),
       ),
       physicalState: String(form.get("physicalState") ?? ""),
       storageCategory: String(form.get("storageCategory") ?? ""),
@@ -271,15 +283,58 @@ export default function ChemicalForm({ chemical, onSuccess }: ChemicalFormProps)
               placeholder="37%"
             />
           </label>
-          <label className={`${labelClass} sm:col-span-2 lg:col-span-4`}>
-            Synonyms <span className="font-normal text-slate-400">· comma-separated</span>
-            <input
-              className={fieldClass}
-              name="synonyms"
-              defaultValue={chemical?.synonyms.join(", ") ?? ""}
-              placeholder="Muriatic acid, spirits of salt"
-            />
-          </label>
+          <div className={`${labelClass} sm:col-span-2 lg:col-span-4`}>
+            <p>
+              Synonyms{" "}
+              <span className="font-normal text-slate-400">
+                · add one synonym per field; saved comma-separated
+              </span>
+            </p>
+            <div className="mt-2 space-y-2">
+              {synonyms.map((synonym, index) => (
+                <div key={index} className="flex items-center gap-2">
+                  <input
+                    className={`${fieldClass} mt-0`}
+                    name="synonyms"
+                    aria-label={`Synonym ${index + 1}`}
+                    value={synonym}
+                    onChange={(event) =>
+                      setSynonyms((current) =>
+                        current.map((value, itemIndex) =>
+                          itemIndex === index ? event.target.value : value,
+                        ),
+                      )
+                    }
+                    placeholder={index === 0 ? "Muriatic acid" : "Synonym"}
+                  />
+                  {synonyms.length > 1 && (
+                    <button
+                      type="button"
+                      aria-label={`Remove synonym ${index + 1}`}
+                      onClick={() =>
+                        setSynonyms((current) =>
+                          current.length > 1
+                            ? current.filter((_, itemIndex) => itemIndex !== index)
+                            : [""],
+                        )
+                      }
+                      className="inline-flex size-9 shrink-0 items-center justify-center rounded-md border border-slate-300 text-slate-500 hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
+                    >
+                      <X size={15} aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
+              ))}
+              <button
+                type="button"
+                onClick={() => setSynonyms((current) => [...current, ""])}
+                className="inline-flex h-8 items-center gap-1.5 rounded-md border border-dashed border-slate-300 px-2.5 text-[11px] font-medium text-slate-600 hover:border-blue-400 hover:text-blue-700 dark:border-slate-700 dark:text-slate-300 dark:hover:text-blue-300"
+              >
+                <Plus size={14} aria-hidden="true" />
+                Add synonym
+              </button>
+            </div>
+          </div>
         </div>
       </section>
 

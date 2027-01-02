@@ -200,7 +200,11 @@ export default function ChemicalRecord({
         </Link>
         {mayManage && (
           <Link
-            href={`/chemicals/${encodeURIComponent(chemical.id)}/edit`}
+            href={
+              canManage
+                ? `/admin/chemicals/${encodeURIComponent(chemical.id)}/edit`
+                : `/chemicals/${encodeURIComponent(chemical.id)}/edit`
+            }
             className="rounded-md border border-app-border px-2.5 py-1.5 text-[10px] font-semibold hover:bg-app-surface-strong"
           >
             Edit chemical
