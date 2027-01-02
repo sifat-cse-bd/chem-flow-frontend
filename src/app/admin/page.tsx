@@ -1,130 +1,62 @@
-import Link from "next/link";
-import { cookies } from "next/headers";
-import { redirect } from "next/navigation";
 import ChemicalList from "@/components/chemical/ChemicalList";
-import MenuBar from "@/components/menubar/Menubar";
+import AdminDashboard from "@/components/admin/AdminDashboard";
+import StaffAccountManager from "@/components/admin/StaffAccountManager";
+import ConsumerManager from "@/components/admin/ConsumerManager";
+import {
+  ADMIN_MENU_ITEMS,
+  type AdminSection,
+} from "@/lib/admin-navigation";
 
 export const instant = false;
-
-const sections = ["dashboard", "chemicals", "equipment", "users", "settings"] as const;
-type AdminSection = (typeof sections)[number];
-
-const ACCESS_COOKIE_NAME = "access_token";
-
-const API_URL = (
-  process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"
-).replace(/\/$/, "");
-
-interface CurrentUser {
-  userId: string;
-  role: "ADMIN" | "MANAGER" | "LAB_ASSISTANT" | "MEMBER";
-}
-
-const sectionTitles: Record<AdminSection, string> = {
-  dashboard: "Admin Dashboard",
-  chemicals: "Chemicals",
-  equipment: "Equipment",
-  users: "Users",
-  settings: "Workspace settings",
-};
-
-// Verify the HttpOnly cookie on the server so unauthorized users never see admin chrome
-async function requireAdminSession(): Promise<CurrentUser> {
-  const cookieStore = await cookies();
-  const accessToken = cookieStore.get(ACCESS_COOKIE_NAME)?.value;
-
-  if (!accessToken) {
-    redirect("/login");
-  }
-
-  const response = await fetch(`${API_URL}/auth/me`, {
-    method: "GET",
-    headers: {
-      Cookie: `${ACCESS_COOKIE_NAME}=${accessToken}`,
-    },
-    cache: "no-store",
-  });
-
-  if (response.status === 401) {
-    redirect("/login");
-  }
-
-  if (!response.ok) {
-    redirect("/chemicals");
-  }
-
-  const user = (await response.json()) as CurrentUser;
-
-  // Redirect non-admin authenticated roles away from /admin instead of looping to /login
-  if (user.role !== "ADMIN") {
-    redirect("/chemicals");
-  }
-
-  return user;
-}
 
 export default async function AdminPage({
   searchParams,
 }: {
   searchParams: Promise<{ section?: string | string[] }>;
 }) {
-  await requireAdminSession();
-
   const params = await searchParams;
   const requestedSection = Array.isArray(params.section)
     ? params.section[0]
     : params.section;
-  const activeSection: AdminSection = sections.includes(
-    requestedSection as AdminSection
-  )
-    ? (requestedSection as AdminSection)
-    : "chemicals";
+  const activeSection =
+    ADMIN_MENU_ITEMS.find((item) => item.section === requestedSection)
+      ?.section ?? "dashboard";
 
-  return (
-    <div className="min-h-screen bg-slate-50 md:flex dark:bg-slate-950">
-      <MenuBar activeSection={activeSection} />
-      <main className="min-w-0 flex-1 p-6 sm:p-8">
-        {activeSection === "chemicals" ? (
-          <ChemicalList canManage />
-        ) : (
-          <AdminSectionContent section={activeSection} />
-        )}
-      </main>
-    </div>
-  );
+  if (activeSection === "chemicals") return <ChemicalList canManage />;
+  if (activeSection === "users") return <StaffAccountManager />;
+  if (activeSection === "consumers") return <ConsumerManager />;
+  if (activeSection === "dashboard") return <AdminDashboard />;
+  return <AdminSectionContent section={activeSection} />;
 }
 
 function AdminSectionContent({ section }: { section: AdminSection }) {
-  if (section === "dashboard") {
-    return (
-      <section>
-        <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
-          {sectionTitles.dashboard}
-        </h1>
-        <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
-          Choose a workspace section from the menu.
-        </p>
-        <Link
-          href="/admin?section=chemicals"
-          className="mt-5 inline-flex rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white"
-        >
-          Manage chemicals
-        </Link>
-      </section>
-    );
-  }
+  const item = ADMIN_MENU_ITEMS.find((entry) => entry.section === section);
+  if (!item) return null;
 
   return (
-    <section>
-      <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
-        {sectionTitles[section]}
+    <section className="max-w-3xl">
+      <h1 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-white">
+        {item.label}
       </h1>
-      {section === "settings" && (
-        <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600 dark:text-slate-400">
-          This workspace uses one configured lab branch. Set NEXT_PUBLIC_API_URL
-          in the frontend environment to connect to the ChemFlow API.
+      <p className="mt-1 text-xs leading-5 text-slate-600 dark:text-slate-400">
+        {item.description}
+      </p>
+      {item.status === "pending" ? (
+        <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-4 dark:border-amber-900 dark:bg-amber-950/30">
+          <p className="text-xs font-semibold text-amber-800 dark:text-amber-300">
+            Management screen is not implemented yet
+          </p>
+          <p className="mt-1 text-[11px] leading-5 text-amber-800/80 dark:text-amber-300/80">
+            This area is included because the backend supports this admin
+            workflow. Its frontend controls will be added separately.
+          </p>
+        </div>
+      ) : section === "settings" ? (
+        <p className="mt-3 text-[11px] leading-5 text-slate-500 dark:text-slate-400">
+          Configure NEXT_PUBLIC_API_URL in the frontend environment to connect
+          to the ChemFlow API.
         </p>
-      )}
+      ) : null}
     </section>
   );
 }
