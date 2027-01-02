@@ -16,8 +16,8 @@ pnpm dev
 ## Implemented screens
 
 - Public landing, membership information, sign in, and member registration
-- Authenticated dashboard, chemical catalog, verification upload/status, and booking requests with advisory AI risk results
+- Authenticated dashboard, searchable chemical catalog, chemical registration/editing, QR labels and catalog images, verification upload/status, and booking requests with advisory AI risk results
 - Staff verification review, booking approvals/check-in/completion, chemical inventory view, equipment catalog, and slot publishing
-- Admin user directory and chemical details
+- Admin chemical inventory management and user directory
 
 Pricing, invoices, payments, expenses, and profit reports are not wired because the current backend does not expose those modules. Google sign-in also needs a frontend OAuth client configuration before it can be enabled.

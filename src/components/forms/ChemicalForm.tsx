@@ -1,503 +1,525 @@
 "use client";
 
-import React, { useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
 import axios from "axios";
+import api, { errorMessages } from "@/lib/api";
+import type { Chemical, ChemicalCreationResult, HazardTag } from "@/types/chemical";
+import {
+  MeasuringUnit,
+  PhysicalState,
+  StorageCategory,
+} from "@/enums/chemical.enum";
 
-export const PHYSICAL_STATES = ["SOLID", "LIQUID", "GAS"] as const;
-export type PhysicalState = (typeof PHYSICAL_STATES)[number];
+type ChemicalFormProps = {
+  chemical?: Chemical;
+  onSuccess: (chemical: Chemical) => void;
+};
 
-export const STORAGE_CATEGORIES = [
-  "ACID",
-  "BASE",
-  "FLAMMABLE",
-  "OXIDIZER",
-  "SOLVENT",
-  "CORROSIVE",
-  "GENERAL",
-] as const;
-export type StorageCategory = (typeof STORAGE_CATEGORIES)[number];
+const fieldClass =
+  "mt-1 h-9 w-full rounded-md border border-slate-300 bg-white px-2.5 text-xs text-slate-800 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100";
+const labelClass = "text-[11px] font-medium text-slate-600 dark:text-slate-300";
+const sectionClass =
+  "rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900";
+const units = Object.values(MeasuringUnit);
+const physicalStates = Object.values(PhysicalState);
+const storageCategories = Object.values(StorageCategory);
+const casPattern = /^\d{2,7}-\d{2}-\d$/;
 
-export const HAZARD_TAG_CODES = [
-  "INORGANIC_ACID",
-  "ORGANIC_ACID",
-  "STRONG_BASE",
-  "FLAMMABLE_LIQUID",
-  "OXIDIZER",
-  "TOXIC",
-  "CORROSIVE",
-  "REACTIVE",
-] as const;
-export type HazardTagCode = (typeof HAZARD_TAG_CODES)[number];
-
-export const MEASURING_UNITS = ["ML", "L", "G", "KG", "MG"] as const;
-export type MeasuringUnit = (typeof MEASURING_UNITS)[number];
-
-export interface CreateChemicalPayload {
-  name: string;
-  casNumber: string;
-  synonyms?: string[];
-  chemicalFormula?: string;
-  concentration?: string;
-  physicalState: PhysicalState;
-  storageCategory: StorageCategory;
-  hazardTagCodes: HazardTagCode[];
-  unit?: MeasuringUnit;
-  lightSensitive?: boolean;
-  minTempReq?: number;
-  maxTempReq?: number;
-  sdsSummary?: string;
-  description?: string;
-  minThreshold?: number;
+function numberValue(value: number | string | null | undefined): string {
+  return value == null ? "" : String(value);
 }
 
-interface CreateChemicalFormProps {
-  apiUrl?: string;
-  onSuccess?: (data: unknown) => void;
-}
-
-const CAS_REGEX = /^\d{2,7}-\d{2}-\d$/;
-
-function parseUniqueCommaList(raw: string): string[] {
-  return Array.from(
-    new Set(
-      raw
-        .split(",")
-        .map((item) => item.trim())
-        .filter(Boolean)
-    )
+export default function ChemicalForm({ chemical, onSuccess }: ChemicalFormProps) {
+  const router = useRouter();
+  const editing = Boolean(chemical);
+  const [hazardTags, setHazardTags] = useState<HazardTag[]>([]);
+  const [hazardTagsLoading, setHazardTagsLoading] = useState(true);
+  const [hazardTagsError, setHazardTagsError] = useState("");
+  const [selectedTags, setSelectedTags] = useState<string[]>(
+    chemical?.hazardTags.map(({ hazardTag }) => hazardTag.code) ?? [],
   );
-}
-
-export default function CreateChemicalForm({
-  apiUrl = "/api/chemicals",
-  onSuccess,
-}: CreateChemicalFormProps) {
-  const [name, setName] = useState("");
-  const [casNumber, setCasNumber] = useState("");
-  const [synonymsInput, setSynonymsInput] = useState("");
-  const [chemicalFormula, setChemicalFormula] = useState("");
-  const [concentration, setConcentration] = useState("");
-  const [physicalState, setPhysicalState] = useState<PhysicalState>("LIQUID");
-  const [storageCategory, setStorageCategory] =
-    useState<StorageCategory>("ACID");
-  const [hazardTagCodes, setHazardTagCodes] = useState<HazardTagCode[]>([
-    "INORGANIC_ACID",
-  ]);
-  const [unit, setUnit] = useState<MeasuringUnit | "">("ML");
-  const [lightSensitive, setLightSensitive] = useState(false);
-  const [minTempReq, setMinTempReq] = useState("");
-  const [maxTempReq, setMaxTempReq] = useState("");
-  const [sdsSummary, setSdsSummary] = useState("");
-  const [description, setDescription] = useState("");
-  const [minThreshold, setMinThreshold] = useState("");
-
+  const [images, setImages] = useState<File[]>([]);
   const [submitting, setSubmitting] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [error, setError] = useState("");
 
-  const toggleHazardTag = (tag: HazardTagCode) => {
-    setHazardTagCodes((prev) =>
-      prev.includes(tag) ? prev.filter((item) => item !== tag) : [...prev, tag]
-    );
-  };
+  useEffect(() => {
+    let cancelled = false;
 
-  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    setErrorMsg(null);
-    setSuccessMsg(null);
-
-    const trimmedName = name.trim();
-    const trimmedCas = casNumber.trim();
-
-    if (!trimmedName) {
-      setErrorMsg("Chemical name is required.");
-      return;
-    }
-    if (trimmedName.length > 255) {
-      setErrorMsg("Chemical name must be at most 255 characters.");
-      return;
-    }
-    if (!CAS_REGEX.test(trimmedCas)) {
-      setErrorMsg("casNumber must use the standard NNNNNN-NN-N CAS format.");
-      return;
-    }
-    if (hazardTagCodes.length === 0) {
-      setErrorMsg("Select at least one hazard tag.");
-      return;
+    async function loadHazardTags() {
+      try {
+        const response = await api.get<HazardTag[]>("/chemicals/hazard-tags");
+        if (!cancelled) {
+          setHazardTags(response.data);
+          setHazardTagsError("");
+        }
+      } catch (reason) {
+        if (cancelled) return;
+        if (axios.isAxiosError(reason) && reason.response?.status === 401) {
+          router.replace("/login");
+          router.refresh();
+          return;
+        }
+        setHazardTagsError(errorMessages(reason).join(" "));
+      } finally {
+        if (!cancelled) setHazardTagsLoading(false);
+      }
     }
 
-    const parsedMinTemp =
-      minTempReq.trim() !== "" ? Number(minTempReq) : undefined;
-    const parsedMaxTemp =
-      maxTempReq.trim() !== "" ? Number(maxTempReq) : undefined;
-    const parsedMinThreshold =
-      minThreshold.trim() !== "" ? Number(minThreshold) : undefined;
+    void loadHazardTags();
+    return () => {
+      cancelled = true;
+    };
+  }, [router]);
 
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError("");
+
+    const form = new FormData(event.currentTarget);
+    const name = String(form.get("name") ?? "").trim();
+    const casNumber = String(form.get("casNumber") ?? "").trim();
+    const minTempReq = String(form.get("minTempReq") ?? "").trim();
+    const maxTempReq = String(form.get("maxTempReq") ?? "").trim();
+    const minThreshold = String(form.get("minThreshold") ?? "").trim();
+    const bookingQuantityLimit = String(form.get("bookingQuantityLimit") ?? "").trim();
+
+    if (!name) {
+      setError("Chemical name is required.");
+      return;
+    }
+    if (!casPattern.test(casNumber)) {
+      setError("Enter the CAS number in the standard NNNNNN-NN-N format.");
+      return;
+    }
+    if (!editing && selectedTags.length === 0) {
+      setError("Select at least one hazard tag.");
+      return;
+    }
     if (
-      (parsedMinTemp !== undefined && Number.isNaN(parsedMinTemp)) ||
-      (parsedMaxTemp !== undefined && Number.isNaN(parsedMaxTemp))
+      minTempReq !== "" &&
+      maxTempReq !== "" &&
+      Number(minTempReq) > Number(maxTempReq)
     ) {
-      setErrorMsg("Temperature values must be valid numbers.");
+      setError("Minimum temperature cannot exceed maximum temperature.");
       return;
     }
-    if (
-      parsedMinTemp !== undefined &&
-      parsedMaxTemp !== undefined &&
-      parsedMinTemp > parsedMaxTemp
-    ) {
-      setErrorMsg("Minimum temperature cannot be greater than maximum temperature.");
+    if (minThreshold !== "" && Number(minThreshold) < 0) {
+      setError("Minimum threshold must be zero or greater.");
       return;
     }
-    if (
-      parsedMinThreshold !== undefined &&
-      (Number.isNaN(parsedMinThreshold) || parsedMinThreshold < 0)
-    ) {
-      setErrorMsg("Minimum threshold must be 0 or greater.");
+    if (bookingQuantityLimit !== "" && Number(bookingQuantityLimit) <= 0) {
+      setError("Booking quantity limit must be greater than zero.");
       return;
     }
 
-    const synonyms = parseUniqueCommaList(synonymsInput);
-
-    const payload: CreateChemicalPayload = {
-      name: trimmedName,
-      casNumber: trimmedCas,
-      physicalState,
-      storageCategory,
-      hazardTagCodes,
-      lightSensitive,
-      ...(synonyms.length > 0 ? { synonyms } : {}),
-      ...(chemicalFormula.trim() ? { chemicalFormula: chemicalFormula.trim() } : {}),
-      ...(concentration.trim() ? { concentration: concentration.trim() } : {}),
-      ...(unit ? { unit } : {}),
-      ...(parsedMinTemp !== undefined ? { minTempReq: parsedMinTemp } : {}),
-      ...(parsedMaxTemp !== undefined ? { maxTempReq: parsedMaxTemp } : {}),
-      ...(sdsSummary.trim() ? { sdsSummary: sdsSummary.trim() } : {}),
-      ...(description.trim() ? { description: description.trim() } : {}),
-      ...(parsedMinThreshold !== undefined
-        ? { minThreshold: parsedMinThreshold }
-        : {}),
+    const payload = {
+      name,
+      casNumber,
+      chemicalFormula: String(form.get("chemicalFormula") ?? "").trim(),
+      concentration: String(form.get("concentration") ?? "").trim(),
+      synonyms: Array.from(
+        new Set(
+          String(form.get("synonyms") ?? "")
+            .split(",")
+            .map((item) => item.trim())
+            .filter(Boolean),
+        ),
+      ),
+      physicalState: String(form.get("physicalState") ?? ""),
+      storageCategory: String(form.get("storageCategory") ?? ""),
+      hazardTagCodes: editing
+        ? selectedTags.filter(
+            (code) =>
+              !chemical?.hazardTags.some(
+                ({ hazardTag }) => hazardTag.code === code,
+              ),
+          )
+        : selectedTags,
+      unit: String(form.get("unit") ?? ""),
+      lightSensitive: form.get("lightSensitive") === "on",
+      minTempReq,
+      maxTempReq,
+      minThreshold,
+      bookingQuantityLimit,
+      sdsSummary: String(form.get("sdsSummary") ?? "").trim(),
+      description: String(form.get("description") ?? "").trim(),
     };
 
     try {
       setSubmitting(true);
-      const { data } = await axios.post(apiUrl, payload);
-      setSuccessMsg("Chemical created successfully.");
-      onSuccess?.(data);
+      let savedChemical: Chemical;
 
-      // Reset form
-      setName("");
-      setCasNumber("");
-      setSynonymsInput("");
-      setChemicalFormula("");
-      setConcentration("");
-      setPhysicalState("LIQUID");
-      setStorageCategory("ACID");
-      setHazardTagCodes(["INORGANIC_ACID"]);
-      setUnit("ML");
-      setLightSensitive(false);
-      setMinTempReq("");
-      setMaxTempReq("");
-      setSdsSummary("");
-      setDescription("");
-      setMinThreshold("");
-    } catch (err) {
-      if (axios.isAxiosError(err)) {
-        const backendMessage = err.response?.data?.message;
-        if (Array.isArray(backendMessage)) {
-          setErrorMsg(backendMessage.join(", "));
-        } else if (typeof backendMessage === "string") {
-          setErrorMsg(backendMessage);
-        } else {
-          setErrorMsg(err.message || "Failed to create chemical.");
-        }
+      if (chemical) {
+        const updatePayload = {
+          name: payload.name,
+          casNumber: payload.casNumber,
+          chemicalFormula: payload.chemicalFormula || null,
+          concentration: payload.concentration || null,
+          synonyms: payload.synonyms,
+          physicalState: payload.physicalState,
+          storageCategory: payload.storageCategory,
+          hazardTagCodes:
+            payload.hazardTagCodes.length > 0
+              ? payload.hazardTagCodes
+              : undefined,
+          unit: payload.unit || undefined,
+          lightSensitive: payload.lightSensitive,
+          minTempReq: minTempReq === "" ? null : Number(minTempReq),
+          maxTempReq: maxTempReq === "" ? null : Number(maxTempReq),
+          minThreshold:
+            minThreshold === "" ? undefined : Number(minThreshold),
+          bookingQuantityLimit:
+            bookingQuantityLimit === ""
+              ? null
+              : Number(bookingQuantityLimit),
+          sdsSummary: payload.sdsSummary || null,
+          description: payload.description || null,
+        };
+        const { data } = await api.patch<Chemical>(
+          `/chemicals/update/${encodeURIComponent(chemical.id)}`,
+          updatePayload,
+        );
+        savedChemical = data;
       } else {
-        setErrorMsg("Unexpected error occurred.");
+        const multipart = new FormData();
+        Object.entries(payload).forEach(([key, value]) => {
+          if (value === "") return;
+          multipart.append(
+            key,
+            Array.isArray(value) ? JSON.stringify(value) : String(value),
+          );
+        });
+        images.forEach((image) => multipart.append("images", image));
+        const { data } = await api.post<ChemicalCreationResult>(
+          "/chemicals/create",
+          multipart,
+          { headers: { "Content-Type": "multipart/form-data" } },
+        );
+        savedChemical = data;
       }
+
+      onSuccess(savedChemical);
+    } catch (reason) {
+      setError(errorMessages(reason).join(" "));
     } finally {
       setSubmitting(false);
     }
-  };
+  }
+
+  function toggleTag(code: string, isExisting: boolean) {
+    if (isExisting && editing) return;
+    setSelectedTags((current) =>
+      current.includes(code)
+        ? current.filter((item) => item !== code)
+        : [...current, code],
+    );
+  }
 
   return (
-    <form
-      onSubmit={handleSubmit}
-      className="mx-auto max-w-3xl space-y-6 rounded-xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-700 dark:bg-slate-900"
-    >
-      <div>
-        <h2 className="text-xl font-semibold text-slate-900 dark:text-white">
-          Create Chemical
-        </h2>
-        <p className="text-sm text-slate-500 dark:text-slate-400">
-          Fill in the chemical properties and storage requirements.
-        </p>
-      </div>
-
-      {errorMsg && (
-        <div
+    <form onSubmit={handleSubmit} className="space-y-3 text-xs">
+      {error && (
+        <p
           role="alert"
-          className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-800 dark:bg-red-950/50 dark:text-red-300"
+          className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300"
         >
-          {errorMsg}
-        </div>
+          {error}
+        </p>
       )}
 
-      {successMsg && (
-        <div
-          role="status"
-          className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300"
-        >
-          {successMsg}
-        </div>
-      )}
-
-      {/* Basic Info */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <div>
-          <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-200">
-            Name *
+      <section className={sectionClass}>
+        <h2 className="text-xs font-semibold text-slate-800 dark:text-slate-100">
+          Identity
+        </h2>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <label className={labelClass}>
+            Chemical name *
+            <input
+              className={fieldClass}
+              name="name"
+              required
+              maxLength={255}
+              defaultValue={chemical?.name ?? ""}
+              placeholder="Hydrochloric acid"
+            />
           </label>
-          <input
-            type="text"
-            required
-            maxLength={255}
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Hydrochloric acid"
-            className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-          />
-        </div>
-
-        <div>
-          <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-200">
-            CAS Number *
+          <label className={labelClass}>
+            CAS number *
+            <input
+              className={fieldClass}
+              name="casNumber"
+              required
+              defaultValue={chemical?.casNumber ?? ""}
+              placeholder="7647-01-0"
+            />
           </label>
-          <input
-            type="text"
-            required
-            value={casNumber}
-            onChange={(e) => setCasNumber(e.target.value)}
-            placeholder="7647-01-0"
-            className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-          />
-        </div>
-
-        <div>
-          <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-200">
-            Chemical Formula
+          <label className={labelClass}>
+            Formula
+            <input
+              className={fieldClass}
+              name="chemicalFormula"
+              defaultValue={chemical?.chemicalFormula ?? ""}
+              placeholder="HCl"
+            />
           </label>
-          <input
-            type="text"
-            value={chemicalFormula}
-            onChange={(e) => setChemicalFormula(e.target.value)}
-            placeholder="HCl"
-            className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-          />
-        </div>
-
-        <div>
-          <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-200">
+          <label className={labelClass}>
             Concentration
+            <input
+              className={fieldClass}
+              name="concentration"
+              defaultValue={chemical?.concentration ?? ""}
+              placeholder="37%"
+            />
           </label>
-          <input
-            type="text"
-            value={concentration}
-            onChange={(e) => setConcentration(e.target.value)}
-            placeholder="37%"
-            className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-          />
-        </div>
-      </div>
-
-      {/* Synonyms */}
-      <div>
-        <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-200">
-          Synonyms (comma-separated, unique)
-        </label>
-        <input
-          type="text"
-          value={synonymsInput}
-          onChange={(e) => setSynonymsInput(e.target.value)}
-          placeholder="muriatic acid, spirits of salt"
-          className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-        />
-      </div>
-
-      {/* Enums */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <div>
-          <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-200">
-            Physical State *
+          <label className={`${labelClass} sm:col-span-2 lg:col-span-4`}>
+            Synonyms <span className="font-normal text-slate-400">· comma-separated</span>
+            <input
+              className={fieldClass}
+              name="synonyms"
+              defaultValue={chemical?.synonyms.join(", ") ?? ""}
+              placeholder="Muriatic acid, spirits of salt"
+            />
           </label>
-          <select
-            value={physicalState}
-            onChange={(e) => setPhysicalState(e.target.value as PhysicalState)}
-            className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-          >
-            {PHYSICAL_STATES.map((state) => (
-              <option key={state} value={state}>
-                {state}
-              </option>
-            ))}
-          </select>
         </div>
+      </section>
 
-        <div>
-          <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-200">
-            Storage Category *
+      <section className={sectionClass}>
+        <h2 className="text-xs font-semibold text-slate-800 dark:text-slate-100">
+          Classification &amp; handling
+        </h2>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <label className={labelClass}>
+            Physical state *
+            <select
+              className={fieldClass}
+              name="physicalState"
+              defaultValue={chemical?.physicalState ?? PhysicalState.LIQUID}
+            >
+              {physicalStates.map((state) => (
+                <option key={state} value={state}>
+                  {state.replaceAll("_", " ")}
+                </option>
+              ))}
+            </select>
           </label>
-          <select
-            value={storageCategory}
-            onChange={(e) =>
-              setStorageCategory(e.target.value as StorageCategory)
-            }
-            className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-          >
-            {STORAGE_CATEGORIES.map((category) => (
-              <option key={category} value={category}>
-                {category}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div>
-          <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-200">
-            Measuring Unit
+          <label className={labelClass}>
+            Storage category *
+            <select
+              className={fieldClass}
+              name="storageCategory"
+              defaultValue={chemical?.storageCategory ?? StorageCategory.GENERAL}
+            >
+              {storageCategories.map((category) => (
+                <option key={category} value={category}>
+                  {category.replaceAll("_", " ")}
+                </option>
+              ))}
+            </select>
           </label>
-          <select
-            value={unit}
-            onChange={(e) => setUnit(e.target.value as MeasuringUnit | "")}
-            className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-          >
-            <option value="">None</option>
-            {MEASURING_UNITS.map((u) => (
-              <option key={u} value={u}>
-                {u}
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
-
-      {/* Hazard Tag Codes */}
-      <div>
-        <span className="mb-2 block text-sm font-medium text-slate-700 dark:text-slate-200">
-          Hazard Tags *
-        </span>
-        <div className="flex flex-wrap gap-2">
-          {HAZARD_TAG_CODES.map((tag) => {
-            const active = hazardTagCodes.includes(tag);
-            return (
-              <button
-                key={tag}
-                type="button"
-                onClick={() => toggleHazardTag(tag)}
-                className={`rounded-full border px-3 py-1 text-xs font-medium transition ${
-                  active
-                    ? "border-blue-600 bg-blue-600 text-white"
-                    : "border-slate-300 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
-                }`}
-              >
-                {tag}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Temp & Threshold */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <div>
-          <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-200">
-            Min Temp (°C)
+          <label className={labelClass}>
+            Measuring unit
+            <select
+              className={fieldClass}
+              name="unit"
+              defaultValue={chemical?.unit ?? ""}
+            >
+              {!chemical && <option value="">Automatic for physical state</option>}
+              {units.map((unit) => (
+                <option key={unit} value={unit}>
+                  {unit}
+                </option>
+              ))}
+            </select>
           </label>
-          <input
-            type="number"
-            step="any"
-            value={minTempReq}
-            onChange={(e) => setMinTempReq(e.target.value)}
-            placeholder="5"
-            className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-          />
-        </div>
-
-        <div>
-          <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-200">
-            Max Temp (°C)
+          <label className={labelClass}>
+            Minimum stock threshold
+            <input
+              className={fieldClass}
+              name="minThreshold"
+              type="number"
+              min="0"
+              step="any"
+              defaultValue={numberValue(chemical?.minThreshold)}
+              placeholder="0"
+            />
           </label>
-          <input
-            type="number"
-            step="any"
-            value={maxTempReq}
-            onChange={(e) => setMaxTempReq(e.target.value)}
-            placeholder="25"
-            className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-          />
-        </div>
-
-        <div>
-          <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-200">
-            Min Threshold
+          <label className={labelClass}>
+            Minimum temperature (°C)
+            <input
+              className={fieldClass}
+              name="minTempReq"
+              type="number"
+              step="any"
+              defaultValue={numberValue(chemical?.minTempReq)}
+              placeholder="Optional"
+            />
           </label>
-          <input
-            type="number"
-            step="any"
-            min={0}
-            value={minThreshold}
-            onChange={(e) => setMinThreshold(e.target.value)}
-            placeholder="0.5"
-            className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-          />
-        </div>
-      </div>
-
-      {/* Light Sensitive */}
-      <label className="inline-flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-200">
-        <input
-          type="checkbox"
-          checked={lightSensitive}
-          onChange={(e) => setLightSensitive(e.target.checked)}
-          className="h-4 w-4 rounded border-slate-300"
-        />
-        Light sensitive
-      </label>
-
-      {/* SDS & Description */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <div>
-          <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-200">
-            SDS Summary
+          <label className={labelClass}>
+            Maximum temperature (°C)
+            <input
+              className={fieldClass}
+              name="maxTempReq"
+              type="number"
+              step="any"
+              defaultValue={numberValue(chemical?.maxTempReq)}
+              placeholder="Optional"
+            />
           </label>
-          <textarea
-            rows={3}
-            value={sdsSummary}
-            onChange={(e) => setSdsSummary(e.target.value)}
-            placeholder="Causes severe skin burns and eye damage."
-            className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-          />
-        </div>
-
-        <div>
-          <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-200">
-            Description
+          <label className={labelClass}>
+            Booking quantity limit
+            <input
+              className={fieldClass}
+              name="bookingQuantityLimit"
+              type="number"
+              min="0.001"
+              step="0.001"
+              defaultValue={numberValue(chemical?.bookingQuantityLimit)}
+              placeholder="Optional"
+            />
           </label>
-          <textarea
-            rows={3}
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            placeholder="Store in original compatible container."
-            className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-          />
+          <label className="flex h-full items-center gap-2 self-end rounded-md border border-slate-200 px-3 py-2.5 text-[11px] font-medium text-slate-600 dark:border-slate-700 dark:text-slate-300">
+            <input
+              type="checkbox"
+              name="lightSensitive"
+              defaultChecked={chemical?.lightSensitive ?? false}
+              className="accent-blue-600"
+            />
+            Light-sensitive material
+          </label>
         </div>
-      </div>
+      </section>
 
-      <div className="flex justify-end">
+      <section className={sectionClass}>
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="text-xs font-semibold text-slate-800 dark:text-slate-100">
+            Hazard classification {!editing && "*"}
+          </h2>
+          {editing && (
+            <p className="text-[10px] text-amber-700 dark:text-amber-300">
+              Existing tags are retained. Adding a tag requires SDS reverification.
+            </p>
+          )}
+        </div>
+        {hazardTagsLoading ? (
+          <p className="mt-3 text-[11px] text-slate-500">Loading hazard tags…</p>
+        ) : hazardTagsError ? (
+          <p role="alert" className="mt-3 text-[11px] text-red-600">
+            Could not load hazard tags: {hazardTagsError}
+          </p>
+        ) : (
+          <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {hazardTags.map((tag) => {
+              const isExisting =
+                chemical?.hazardTags.some(
+                  ({ hazardTag }) => hazardTag.code === tag.code,
+                ) ?? false;
+              return (
+                <label
+                  key={tag.id}
+                  className="flex cursor-pointer items-start gap-2 rounded-md border border-slate-200 px-2.5 py-2 hover:border-blue-300 dark:border-slate-700"
+                >
+                  <input
+                    type="checkbox"
+                    checked={selectedTags.includes(tag.code)}
+                    disabled={isExisting}
+                    onChange={() => toggleTag(tag.code, isExisting)}
+                    className="mt-0.5 accent-blue-600"
+                  />
+                  <span>
+                    <span className="block font-medium text-slate-700 dark:text-slate-200">
+                      {tag.name}
+                      <span className="ml-1 text-[9px] text-slate-400">
+                        {tag.code}
+                      </span>
+                    </span>
+                    <span className="mt-0.5 block text-[10px] leading-4 text-slate-500">
+                      {tag.description}
+                    </span>
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      <section className={sectionClass}>
+        <h2 className="text-xs font-semibold text-slate-800 dark:text-slate-100">
+          Safety information
+        </h2>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          <label className={labelClass}>
+            SDS summary
+            <textarea
+              className={`${fieldClass} h-20 resize-y py-2`}
+              name="sdsSummary"
+              defaultValue={chemical?.sdsSummary ?? ""}
+              placeholder="Summarize key safety information from the SDS."
+            />
+          </label>
+          <label className={labelClass}>
+            Storage &amp; handling notes
+            <textarea
+              className={`${fieldClass} h-20 resize-y py-2`}
+              name="description"
+              defaultValue={chemical?.description ?? ""}
+              maxLength={500}
+              placeholder="Compatible container, storage instructions…"
+            />
+          </label>
+        </div>
+      </section>
+
+      {!editing && (
+        <section className={sectionClass}>
+          <label className={labelClass}>
+            Catalog images <span className="font-normal text-slate-400">· up to 5 JPG, PNG, or WebP files; 5 MB each</span>
+            <input
+              className={`${fieldClass} h-auto py-2`}
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              multiple
+              onChange={(event) => {
+                const selected = Array.from(event.target.files ?? []);
+                if (selected.length > 5) {
+                  setError("Choose no more than five images.");
+                  event.target.value = "";
+                  setImages([]);
+                  return;
+                }
+                const oversized = selected.find((file) => file.size > 5 * 1024 * 1024);
+                if (oversized) {
+                  setError(`${oversized.name} exceeds the 5 MB limit.`);
+                  event.target.value = "";
+                  setImages([]);
+                  return;
+                }
+                setError("");
+                setImages(selected);
+              }}
+            />
+          </label>
+          {images.length > 0 && (
+            <p className="mt-2 text-[10px] text-slate-500">
+              {images.length} image{images.length === 1 ? "" : "s"} selected
+            </p>
+          )}
+        </section>
+      )}
+
+      <div className="flex items-center justify-end gap-2 pb-2">
         <button
           type="submit"
-          disabled={submitting}
-          className="rounded-md bg-blue-600 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-blue-700 disabled:opacity-50"
+          disabled={submitting || hazardTagsLoading || Boolean(hazardTagsError)}
+          className="rounded-md bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
         >
-          {submitting ? "Saving..." : "Create Chemical"}
+          {submitting
+            ? editing
+              ? "Saving…"
+              : "Creating…"
+            : editing
+              ? "Save changes"
+              : "Create chemical"}
         </button>
       </div>
     </form>

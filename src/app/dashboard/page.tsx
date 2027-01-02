@@ -56,7 +56,7 @@ export default function DashboardPage() {
           Check your current workspace status and review recent lab bookings.
         </p>
         <Link
-          href="/admin/chemicals"
+          href="/chemicals"
           className="mt-6 inline-flex rounded-lg bg-app-accent px-4 py-2.5 text-xs font-bold text-white"
         >
           Browse chemicals

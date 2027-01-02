@@ -4,6 +4,8 @@ import { redirect } from "next/navigation";
 import ChemicalList from "@/components/chemical/ChemicalList";
 import MenuBar from "@/components/menubar/Menubar";
 
+export const instant = false;
+
 const sections = ["dashboard", "chemicals", "equipment", "users", "settings"] as const;
 type AdminSection = (typeof sections)[number];
 
@@ -83,7 +85,7 @@ export default async function AdminPage({
       <MenuBar activeSection={activeSection} />
       <main className="min-w-0 flex-1 p-6 sm:p-8">
         {activeSection === "chemicals" ? (
-          <ChemicalList />
+          <ChemicalList canManage />
         ) : (
           <AdminSectionContent section={activeSection} />
         )}

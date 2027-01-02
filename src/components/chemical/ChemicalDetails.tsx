@@ -10,7 +10,8 @@ export default function ChemicalDetails({ chemical }: { chemical: Chemical }) {
           </p>
           <h2 className="mt-1 text-2xl font-bold">{chemical.name}</h2>
           <p className="mt-1 text-sm text-app-text-muted">
-            CAS {chemical.casNumber} · {chemical.chemicalFormula} · {chemical.concentration}
+            CAS {chemical.casNumber ?? "—"} · {chemical.chemicalFormula ?? "—"}
+            {chemical.concentration ? ` · ${chemical.concentration}` : ""}
           </p>
         </div>
         <span className="rounded-full border border-app-border px-3 py-1 text-xs font-semibold">
@@ -24,7 +25,22 @@ export default function ChemicalDetails({ chemical }: { chemical: Chemical }) {
         <Detail label="Storage category" value={chemical.storageCategory} />
         <Detail label="Total stock" value={`${chemical.totalStockVolume} ${chemical.unit}`} />
         <Detail label="Minimum threshold" value={`${chemical.minThreshold} ${chemical.unit}`} />
-        <Detail label="Storage temperature" value={`${chemical.minTempReq}–${chemical.maxTempReq} °C`} />
+        <Detail
+          label="Storage temperature"
+          value={
+            chemical.minTempReq == null && chemical.maxTempReq == null
+              ? "Not specified"
+              : `${chemical.minTempReq ?? "—"}–${chemical.maxTempReq ?? "—"} °C`
+          }
+        />
+        <Detail
+          label="Booking quantity limit"
+          value={
+            chemical.bookingQuantityLimit == null
+              ? "Staff review required"
+              : `${chemical.bookingQuantityLimit} ${chemical.unit}`
+          }
+        />
         <Detail label="Light sensitive" value={chemical.lightSensitive ? "Yes" : "No"} />
         <Detail label="Hazard data verified" value={chemical.hazardDataVerified ? "Yes" : "No"} />
       </dl>
