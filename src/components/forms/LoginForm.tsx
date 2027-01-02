@@ -1,16 +1,47 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import axios from "axios";
+import GoogleSignInButton from "@/components/auth/GoogleSignInButton";
 import { api, errorMessages } from "@/lib/api";
-import { getHomeRouteByRole, type AuthUser } from "@/lib/auth";
+import { getPostAuthRoute, type AuthUser } from "@/lib/auth";
 
 export default function LoginForm() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const router = useRouter(); 
+  const [checkingSession, setCheckingSession] = useState(true);
+  const router = useRouter();
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function redirectIfSignedIn() {
+      try {
+        const response = await api.get<AuthUser>("/auth/me");
+        if (!cancelled) {
+          router.replace(getPostAuthRoute(response.data));
+          router.refresh();
+        }
+      } catch (reason) {
+        if (
+          !cancelled &&
+          !(axios.isAxiosError(reason) && reason.response?.status === 401)
+        ) {
+          setError(errorMessages(reason).join(" "));
+        }
+      } finally {
+        if (!cancelled) setCheckingSession(false);
+      }
+    }
+
+    void redirectIfSignedIn();
+    return () => {
+      cancelled = true;
+    };
+  }, [router]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -21,7 +52,7 @@ export default function LoginForm() {
     const password = String(data.get("password") || "");
 
     if (!userId || !password) {
-      setError("User ID and password are required.");
+      setError("Email or user ID and password are required.");
       return;
     }
 
@@ -31,22 +62,39 @@ export default function LoginForm() {
     try {
       // Send only fields defined on LoginDto to satisfy forbidNonWhitelisted: true
       await api.post("/auth/login", { userId, password });
-
+      const meResponse = await api.get<AuthUser>("/auth/me");
       form.reset();
-
-      let targetRoute = "/chemicals";
-      try {
-        const meResponse = await api.get<AuthUser>("/auth/me");
-        targetRoute = getHomeRouteByRole(meResponse.data?.role);
-      } catch {
-        // Fallback to /chemicals if /auth/me fails transiently
-      }
-
-      router.replace(targetRoute);
+      router.replace(getPostAuthRoute(meResponse.data));
       router.refresh();
     } catch (e) {
       const messages = errorMessages(e);
-      setError(messages[0] || "Could not sign in");
+      setError(
+        axios.isAxiosError(e) &&
+          e.config?.url?.includes("/auth/me") &&
+          e.response?.status !== 401
+          ? `Signed in, but your account details could not be loaded: ${messages.join(" ")}`
+          : messages.join(" ") || "Could not sign in",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleGoogleToken(idToken: string) {
+    setBusy(true);
+    setError("");
+    try {
+      await api.post("/auth/google", { idToken, intent: "SIGN_IN" });
+      const { data: user } = await api.get<AuthUser>("/auth/me");
+      router.replace(getPostAuthRoute(user));
+      router.refresh();
+    } catch (reason) {
+      const message = errorMessages(reason).join(" ");
+      setError(
+        message.includes("No ChemFlow account is linked")
+          ? "No ChemFlow member account is linked to this Google account yet. Use Create an account to sign up first."
+          : message,
+      );
     } finally {
       setBusy(false);
     }
@@ -54,13 +102,13 @@ export default function LoginForm() {
 
   return (
     <form onSubmit={handleSubmit} className="mx-auto w-full max-w-[280px] space-y-3">
-      {/* User ID */}
+      {/* Email or user ID */}
       <div>
         <label
           htmlFor="user-id"
           className="mb-1 block text-xs font-medium text-app-text-secondary"
         >
-          User ID
+          Email or user ID
         </label>
 
         <input
@@ -69,7 +117,7 @@ export default function LoginForm() {
           type="text"
           autoComplete="username"
           required
-          disabled={busy}
+          disabled={busy || checkingSession}
           className="h-10 w-full rounded-md border border-app-border bg-app-surface px-3 text-sm text-app-text outline-none transition focus:border-app-accent focus:ring-2 focus:ring-app-accent/10 disabled:opacity-60"
         />
       </div>
@@ -90,14 +138,14 @@ export default function LoginForm() {
             type={showPassword ? "text" : "password"}
             autoComplete="current-password"
             required
-            disabled={busy}
+            disabled={busy || checkingSession}
             className="h-10 w-full rounded-md border border-app-border bg-app-surface px-3 pr-9 text-sm text-app-text outline-none transition focus:border-app-accent focus:ring-2 focus:ring-app-accent/10 disabled:opacity-60"
           />
 
           <button
             type="button"
             onClick={() => setShowPassword((prev) => !prev)}
-            disabled={busy}
+            disabled={busy || checkingSession}
             aria-label={showPassword ? "Hide password" : "Show password"}
             aria-pressed={showPassword}
             className="absolute inset-y-0 right-2.5 flex items-center text-app-text-muted transition hover:text-app-text disabled:opacity-50"
@@ -136,7 +184,7 @@ export default function LoginForm() {
         <input
           type="checkbox"
           name="remember"
-          disabled={busy}
+          disabled={busy || checkingSession}
           className="h-3.5 w-3.5 accent-app-accent"
         />
         Remember me
@@ -145,10 +193,14 @@ export default function LoginForm() {
       {/* Submit */}
       <button
         type="submit"
-        disabled={busy}
+        disabled={busy || checkingSession}
         className="h-10 w-full rounded-md bg-app-accent px-4 text-sm font-medium text-app-accent-foreground transition hover:bg-app-accent-hover disabled:opacity-60 focus:outline-none focus:ring-2 focus:ring-app-accent/30"
       >
-        {busy ? "Signing in…" : "Sign in"}
+        {checkingSession
+          ? "Checking account…"
+          : busy
+            ? "Signing in…"
+            : "Sign in"}
       </button>
 
       {error && (
@@ -156,6 +208,24 @@ export default function LoginForm() {
           {error}
         </p>
       )}
+
+      <div className="space-y-2 pt-2">
+        <div className="flex items-center gap-3 text-[10px] text-app-text-muted">
+          <span className="h-px flex-1 bg-app-border" />
+          <span>MEMBER SIGN IN</span>
+          <span className="h-px flex-1 bg-app-border" />
+        </div>
+        {busy || checkingSession ? (
+          <p role="status" className="text-center text-[10px] text-app-text-muted">
+            {checkingSession ? "Checking account…" : "Signing in…"}
+          </p>
+        ) : (
+          <GoogleSignInButton
+            onToken={(idToken) => void handleGoogleToken(idToken)}
+            onError={setError}
+          />
+        )}
+      </div>
 
       {/* Forgot password */}
       <div className="pt-1 text-center">

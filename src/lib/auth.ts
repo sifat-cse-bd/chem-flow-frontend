@@ -4,6 +4,11 @@ export interface AuthUser {
   userId: string;
   role: AppRole;
   accountType?: "USER" | "ADMIN";
+  name?: string;
+  email?: string;
+  consumerType?: "STUDENT" | "RESEARCHER" | null;
+  dateOfBirth?: string | null;
+  profileComplete?: boolean;
 }
 
 export function getHomeRouteByRole(role?: string): string {
@@ -16,8 +21,17 @@ export function getHomeRouteByRole(role?: string): string {
       return "/lab";
     case "MEMBER":
     default:
-      return "/chemicals";
+      return "/dashboard";
   }
+}
+
+export function getPostAuthRoute(
+  user: Pick<AuthUser, "role" | "profileComplete">,
+): string {
+  if (user.role === "MEMBER" && user.profileComplete === false) {
+    return "/register/complete";
+  }
+  return getHomeRouteByRole(user.role);
 }
 
 export const chemicalPermissions = {
